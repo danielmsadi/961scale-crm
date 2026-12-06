@@ -803,7 +803,7 @@ function viewSetup(err = '') {
   return `<div class="setup">
     <div class="hero">${logo(72)}<h1>961scale CRM</h1><p>Your leads, clients and invoices.</p></div>
     ${err ? `<div class="err-box">${esc(err)}</div>` : ''}
-    <label class="field"><span>GitHub username</span><input id="g-owner" class="input" autocapitalize="off" autocorrect="off" value="${esc(c.owner || '')}" placeholder="omarmsadi"></label>
+    <label class="field"><span>GitHub username</span><input id="g-owner" class="input" autocapitalize="off" autocorrect="off" value="${esc(c.owner || '')}" placeholder="username"></label>
     <label class="field"><span>Private data repo</span><input id="g-repo" class="input" autocapitalize="off" autocorrect="off" value="${esc(c.repo || '961scale-data')}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <label class="field"><span>Branch</span><input id="g-branch" class="input" autocapitalize="off" value="${esc(c.branch || 'main')}"></label>
