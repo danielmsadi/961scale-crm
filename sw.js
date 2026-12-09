@@ -1,5 +1,5 @@
 // Network-first cache for the app shell. GitHub API and CDN requests are never cached here.
-const CACHE = '961scale-crm-v2';
+const CACHE = '961scale-crm-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

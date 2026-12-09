@@ -99,6 +99,7 @@ textarea.input{height:auto;min-height:84px;padding:12px 14px;resize:vertical;lin
 .search .input{padding-left:40px;background:var(--card)}
 .hint{font-size:13px;margin:-6px 2px 14px;color:var(--muted)}
 .hint.bad{color:var(--red)}
+.msg-ready{font-weight:600;color:var(--green,#1D9E75)}
 
 /* buttons */
 .btn{height:48px;border-radius:14px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15.5px;background:var(--fill);transition:transform .08s,background .15s;white-space:nowrap}
@@ -355,7 +356,7 @@ textarea.input{height:auto;min-height:84px;padding:12px 14px;resize:vertical;lin
      the pending ops, so two devices never overwrite each other.
    ===================================================================== */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const K = { cfg:'crm.cfg', base:'crm.base', sha:'crm.sha', pending:'crm.pending', local:'crm.localData' };
 const STATUSES = [
   { id:'new', label:'Not contacted' },
@@ -422,11 +423,15 @@ function waDigits(v) {
 }
 function contactUrl(l) {
   if (!l.contact) return null;
-  if (l.contactType === 'instagram') return 'https://instagram.com/' + encodeURIComponent(l.contact);
-  if (l.contactType === 'whatsapp') return 'https://wa.me/' + waDigits(l.contact);
-  if (l.contactType === 'email') return 'mailto:' + encodeURIComponent(l.contact).replace(/%40/g, '@');
+  const msg = (l.message || '').trim();
+  if (l.contactType === 'instagram') return msg ? 'https://ig.me/m/' + encodeURIComponent(l.contact) : 'https://instagram.com/' + encodeURIComponent(l.contact);
+  if (l.contactType === 'whatsapp') return 'https://wa.me/' + waDigits(l.contact) + (msg ? '?text=' + encodeURIComponent(msg) : '');
+  if (l.contactType === 'email') return 'mailto:' + encodeURIComponent(l.contact).replace(/%40/g, '@') + (msg ? '?body=' + encodeURIComponent(msg) : '');
   return null;
 }
+// Instagram can't pre-fill a DM, so its link copies the message first.
+const copyAttr = l => l.contactType === 'instagram' && (l.message || '').trim() ? ` data-copy="${esc(l.id)}"` : '';
+const hasMsg = l => !!(l.message || '').trim();
 const contactLabel = l => !l.contact ? 'No contact' : l.contactType === 'instagram' ? '@' + l.contact : l.contact;
 const CONTACT_META = {
   instagram:{ label:'Instagram', icon:'insta', ph:'@username or profile link', type:'text', mode:'text' },
@@ -482,6 +487,7 @@ function normalize(d) {
     l.status = STATUS_LABEL[l.status] ? l.status : 'new';
     l.contactType = CONTACT_META[l.contactType] ? l.contactType : 'instagram';
     l.contact = l.contact || '';
+    l.message = typeof l.message === 'string' ? l.message : '';
     l.key = nameKey(l.name);
     if (l.deal) {
       l.deal.items = Array.isArray(l.deal.items) ? l.deal.items : [];
@@ -683,11 +689,11 @@ function leadRow(l, showPill) {
   return `<div class="row" data-action="openLead" data-id="${esc(l.id)}">
     <div class="avatar ${avClass(l.name)}">${esc(initials(l.name))}</div>
     <div class="row-main"><div class="row-title">${esc(l.name)}</div>
-      <div class="row-sub">${l.contact ? icon(m.icon) : ''}<span>${esc(contactLabel(l))}${when ? ' · ' + esc(when) : ''}</span></div></div>
+      <div class="row-sub">${l.contact ? icon(m.icon) : ''}<span>${esc(contactLabel(l))}${when ? ' · ' + esc(when) : ''}${hasMsg(l) && l.status === 'new' ? ' · <b class="msg-ready">msg ready</b>' : ''}</span></div></div>
     ${l.status === 'new'
       ? `<button class="icon-btn mark" data-action="quickStatus" data-id="${esc(l.id)}" data-s="contacted" aria-label="Mark as contacted">${icon('check')}</button>`
       : showPill ? `<span class="pill st-${l.status}">${STATUS_LABEL[l.status]}</span>` : ''}
-    ${url ? `<a class="icon-btn" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Open ${esc(m.label)}">${icon(m.icon)}</a>` : ''}
+    ${url ? `<a class="icon-btn" href="${esc(url)}"${copyAttr(l)} target="_blank" rel="noopener" aria-label="Open ${esc(m.label)}">${icon(m.icon)}</a>` : ''}
   </div>`;
 }
 function followUpCard(l) {
@@ -695,7 +701,7 @@ function followUpCard(l) {
   return `<div class="fu-card">
     <div class="fu-top" data-action="openLead" data-id="${esc(l.id)}"><div class="avatar ${avClass(l.name)}">${esc(initials(l.name))}</div>
       <div style="min-width:0"><div class="t">${esc(l.name)}</div><div class="s">${icon('clock')}Contacted ${esc(ago(l.contactedAt))}${l.followUps ? ` · followed up ${l.followUps}×` : ''}</div></div></div>
-    <div class="a">${url ? `<a class="btn sm primary" href="${esc(url)}" target="_blank" rel="noopener">${icon(m.icon)}Message</a>` : ''}
+    <div class="a">${url ? `<a class="btn sm primary" href="${esc(url)}"${copyAttr(l)} target="_blank" rel="noopener">${icon(m.icon)}Message</a>` : ''}
       <button class="btn sm" data-action="followedUp" data-id="${esc(l.id)}">${icon('check')}Followed up</button>
       <button class="btn sm" data-action="quickStatus" data-id="${esc(l.id)}" data-s="noreply">No reply</button></div></div>`;
 }
@@ -911,6 +917,7 @@ function openAddLead() {
     <div id="dup"></div>
     <span style="display:block;font-size:12.5px;color:var(--muted);margin:0 0 6px 2px">Contact</span>
     <div id="cf">${contactFields('instagram')}</div>
+    <label class="field"><span>Message (ready to send)</span><textarea id="f-msg" class="input" placeholder="Hi! I'm Omar from 961scale…"></textarea></label>
     <span style="display:block;font-size:12.5px;color:var(--muted);margin:0 0 6px 2px">Status</span>
     ${statusGrid('new')}
     <button class="btn primary block" data-action="saveNewLead">Add lead</button>`);
@@ -932,7 +939,8 @@ function saveNewLead(w) {
   const c = readContact(w); if (!c) return;
   const status = $('[data-group=status] .on', w)?.dataset.v || 'new';
   const now = new Date().toISOString(), id = uid();
-  dispatch('addLead', { lead:{ id, name, ...c, status:status === 'accepted' ? 'contacted' : status, createdAt:now, updatedAt:now, contactedAt:status === 'contacted' || status === 'noreply' ? now : null, history:[{ status, at:now }] } });
+  const message = $('#f-msg', w).value.trim();
+  dispatch('addLead', { lead:{ id, name, ...c, message, status:status === 'accepted' ? 'contacted' : status, createdAt:now, updatedAt:now, contactedAt:status === 'contacted' || status === 'noreply' ? now : null, history:[{ status, at:now }] } });
   closeSheet(w);
   if (status === 'accepted') openAccept(id); else toast('Lead added');
 }
@@ -941,7 +949,9 @@ function leadSheetHtml(id) {
   const url = contactUrl(l), m = CONTACT_META[l.contactType];
   return `<div class="sheet-h"><h2>${esc(l.name)}</h2><button class="icon-btn" data-action="closeSheet" aria-label="Close">${icon('x')}</button></div>
     <div class="meta">Added ${esc(fmtDate(l.createdAt))}${l.contactedAt ? ' · contacted ' + esc(ago(l.contactedAt)) : ''}</div>
-    ${url ? `<a class="btn primary block" style="margin-bottom:16px" href="${esc(url)}" target="_blank" rel="noopener">${icon(m.icon)}Open ${esc(m.label)}</a>` : ''}
+    <label class="field"><span>Message (ready to send)</span><textarea id="e-msg" class="input" style="min-height:120px" placeholder="Write the message for ${esc(l.name)}. It saves by itself.">${esc(l.message || '')}</textarea></label>
+    <div id="msg-hint" class="hint">${l.contactType === 'instagram' ? 'Instagram can’t pre-fill DMs: the button copies the message, then paste it in the chat.' : 'It will be typed in the chat when you tap the button.'}</div>
+    ${url ? `<a id="open-contact" class="btn primary block" style="margin-bottom:16px" href="${esc(url)}"${copyAttr(l)} target="_blank" rel="noopener">${icon(m.icon)}${hasMsg(l) ? 'Send on ' : 'Open '}${esc(m.label)}</a>` : ''}
     <span style="display:block;font-size:12.5px;color:var(--muted);margin:0 0 6px 2px">Status</span>
     <div class="grid2">${STATUSES.map(s => `<button class="opt ${s.id === l.status ? 'on' : ''}" data-action="leadStatus" data-id="${esc(l.id)}" data-s="${s.id}"><span class="sdot d-${s.id}"></span>${s.label}</button>`).join('')}</div>
     ${l.status === 'accepted' ? `<button class="btn block" style="margin-bottom:16px" data-action="openClient" data-id="${esc(l.id)}">${icon('chart')}Open in dashboard</button>` : ''}
@@ -957,11 +967,24 @@ function openLead(id) {
   $$('#sheets .sheet-wrap').forEach(w => { if (w._leadId === id) closeSheet(w); });
   const w = openSheet(leadSheetHtml(id));
   w._leadId = id; w._ctype = findLead(data, id)?.contactType || 'instagram';
-  w.addEventListener('input', e => { if (e.target.id === 'e-name') $('#dup', w).innerHTML = dupHint(e.target.value, id); });
+  w.addEventListener('input', e => {
+    if (e.target.id === 'e-name') $('#dup', w).innerHTML = dupHint(e.target.value, id);
+    if (e.target.id === 'e-msg') { clearTimeout(w._msgT); w._msgT = setTimeout(() => saveLeadMessage(w, id), 700); }
+  });
+  $('#e-msg', w)?.addEventListener('blur', () => { clearTimeout(w._msgT); saveLeadMessage(w, id); });
+  w._onClose = () => { clearTimeout(w._msgT); saveLeadMessage(w, id); };
   w._live = () => { // only refresh the status part; keep edit inputs untouched
     const l = findLead(data, id); if (!l) return closeSheet(w);
     $$('[data-action=leadStatus]', w).forEach(b => b.classList.toggle('on', b.dataset.s === l.status));
   };
+}
+function saveLeadMessage(w, id) {
+  const el = $('#e-msg', w), l = findLead(data, id); if (!el || !l) return;
+  const message = el.value.trim();
+  if (message === (l.message || '').trim()) return;
+  dispatch('updateLead', { id, patch:{ message } });
+  const nl = findLead(data, id), a = $('#open-contact', w), m = CONTACT_META[nl.contactType];
+  if (a) { a.href = contactUrl(nl); a.innerHTML = icon(m.icon) + (message ? 'Send on ' : 'Open ') + esc(m.label); if (copyAttr(nl)) a.dataset.copy = id; else delete a.dataset.copy; }
 }
 async function setLeadStatus(id, s) {
   const l = findLead(data, id); if (!l || l.status === s) return;
@@ -978,7 +1001,8 @@ function saveLeadEdit(w, id) {
   if (!name) return toast('Enter the business name');
   if (dupLead(name, id)) { $('#dup', w).innerHTML = dupHint(name, id); return; }
   const c = readContact(w); if (!c) return;
-  dispatch('updateLead', { id, patch:{ name, ...c } });
+  const msgEl = $('#e-msg', w);
+  dispatch('updateLead', { id, patch:{ name, ...c, ...(msgEl ? { message:msgEl.value.trim() } : {}) } });
   $('.sheet-h h2', w).textContent = name;
   toast('Saved');
 }
@@ -1307,6 +1331,17 @@ const actions = {
   useLocal:async () => { const r = await LocalAdapter.load(); startSession({ mode:'local' }, LocalAdapter, r); },
 };
 document.addEventListener('click', e => {
+  const cp = e.target.closest('a[data-copy]');
+  if (cp) {
+    const l = findLead(data, cp.dataset.copy);
+    if (l && hasMsg(l)) {
+      const txt = l.message.trim();
+      (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast('Message copied. Paste it in the DM'), () => {
+        const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Message copied. Paste it in the DM'); } catch {} ta.remove();
+      });
+    }
+  }
   const t = e.target.closest('[data-action]');
   if (!t) return;
   const link = e.target.closest('a[href]:not([href="#"])');
